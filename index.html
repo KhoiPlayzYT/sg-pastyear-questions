@@ -1,0 +1,422 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>SGExam JSON Question Bank</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <style>
+    :root { color-scheme: light dark; }
+    body { font-family: system-ui,-apple-system,Segoe UI,Roboto,Arial,sans-serif; margin:0; background:#f3f4f6; color:#111; }
+    .wrap { display:grid; grid-template-columns:340px 1fr; gap:16px; max-width:1200px; margin:24px auto; padding:0 16px; }
+    header { grid-column:1/-1; display:flex; align-items:baseline; gap:12px; margin-bottom:8px; }
+    h1 { font-size:20px; margin:0; }
+    .muted { color:#6b7280; font-size:13px; }
+
+    .panel,.card { border:1px solid #e5e7eb; border-radius:12px; background:#fff; box-shadow:0 2px 6px rgba(0,0,0,.05); }
+    .left { display:grid; gap:12px; align-content:start; }
+    .panel { padding:14px; }
+    .grid { display:grid; gap:10px; grid-template-columns:1fr 1fr; }
+    .grid .full { grid-column:1/-1; }
+    label { font-size:12px; color:#6b7280; display:block; margin-bottom:4px; }
+    select,input,button { width:100%; padding:10px 12px; border:1px solid #d1d5db; border-radius:10px; font-size:14px; background:#fff; color:#111; }
+    button { cursor:pointer; background:#3b82f6; color:#fff; border:none; }
+    button:hover { background:#2563eb; }
+    .actions { display:grid; gap:8px; grid-template-columns:1fr 1fr; }
+    .actions .wide { grid-column:1/-1; }
+
+    .right .card { padding:18px; min-height:220px; }
+    .qtitle { margin:0 0 8px; font-size:18px; }
+    .options { display:grid; gap:8px; margin-top:10px; }
+    .opt { display:grid; grid-template-columns:auto 1fr; gap:10px; align-items:start; padding:10px 12px; border:1px solid #e5e7eb; border-radius:10px; background:#f9fafb; }
+    .opt.correct { border-color:#22c55e; background:#ecfdf5; }
+    .opt.incorrect { border-color:#ef4444; background:#fef2f2; }
+    .answer { margin-top:12px; padding:10px 12px; background:#f0f9ff; border:1px solid #bae6fd; border-radius:10px; }
+    .feedback { margin-top:10px; font-weight:600; }
+    .feedback.ok { color:#16a34a; } .feedback.no { color:#dc2626; }
+    .imgwrap { margin-top:10px; }
+    .imgwrap img { max-width:100%; height:auto; border-radius:10px; border:1px solid #e5e7eb; }
+
+    a { color:#2563eb; }
+    @media (max-width: 900px){ .wrap{ grid-template-columns:1fr; } header{ margin-bottom:0; } }
+    @media (prefers-color-scheme: dark){
+      body{ background:#0f172a; color:#f9fafb; }
+      .panel,.card{ background:#1f2937; border:1px solid #374151; }
+      select,input{ background:#374151; color:#f9fafb; border:1px solid #4b5563; }
+      .opt{ background:#111827; border:1px solid #374151; }
+      .opt.correct{ background:#052e1c; border-color:#16a34a; }
+      .opt.incorrect{ background:#3b0d0d; border-color:#ef4444; }
+      .answer{ background:#1e3a8a; border-color:#3b82f6; color:#f9fafb; }
+      .imgwrap img { border-color:#374151; }
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <h1>SGExam JSON Question Bank</h1>
+      <div class="muted">Static, GitHub-Pages-friendly</div>
+    </header>
+
+    <!-- LEFT: controls -->
+    <div class="left">
+      <div class="panel">
+        <div class="grid">
+          <div>
+            <label>Subject</label>
+            <select id="subject">
+              <option value="english" selected>English</option>
+              <option value="chinese">Chinese</option>
+              <option value="maths">Maths</option>
+              <option value="science">Science</option>
+            </select>
+          </div>
+          <div>
+            <label>Level</label>
+            <select id="level">
+              <option>P6</option><option>P5</option><option>P4</option>
+            </select>
+          </div>
+          <div>
+            <label>Year</label>
+            <select id="year"></select>
+          </div>
+          <div>
+            <label>School</label>
+            <select id="school"></select>
+          </div>
+          <div>
+            <label>Section</label>
+            <select id="section"></select>
+          </div>
+          <div>
+            <label>Question #</label>
+            <select id="qno"></select>
+          </div>
+          <div class="full">
+            <label>Source JSON</label>
+            <div id="srcUrl" class="muted" style="word-break:break-all;"></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="panel">
+        <div class="actions">
+          <button id="prev">◀ Prev</button>
+          <button id="next">Next ▶</button>
+          <button id="random" class="wide">🎲 Random (same section)</button>
+          <button id="submit" class="wide">Submit</button>
+          <button id="show" class="wide">Show Answer</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- RIGHT: question -->
+    <div class="right">
+      <div id="out" class="card">
+        <div class="muted">Choose subject/level/year to begin.</div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // ====== CONFIG (edit these two for your repo) ======
+    const GH_OWNER  = "KhoiPlayzYT";
+    const GH_REPO   = "sg-pastyear-questions";
+    const GH_BRANCH = "main"; // or 'master'
+    // ================================================
+
+    const $ = s => document.querySelector(s);
+    const out = $("#out"), srcUrl = $("#srcUrl");
+    const controls = {
+      subject: $("#subject"), level: $("#level"), year: $("#year"),
+      school: $("#school"), section: $("#section"), qno: $("#qno"),
+      prev: $("#prev"), next: $("#next"), random: $("#random"),
+      submit: $("#submit"), show: $("#show")
+    };
+
+    const norm = s => (s ?? "").toLowerCase().replace(/\u00a0/g," ").replace(/\s+/g," ").trim();
+    let currentAnswer = null, currentOptions = [];
+
+    // Cache
+    const mem = new Map();
+    const lsGet = k => { try { return JSON.parse(localStorage.getItem(k) || "null"); } catch { return null; } };
+    const lsSet = (k,v) => localStorage.setItem(k, JSON.stringify(v));
+
+    // URLs
+    const ghDirAPI = (subject, level) =>
+      `https://api.github.com/repos/${GH_OWNER}/${GH_REPO}/contents/questions/${subject}/${level}`;
+    const ghRawJSON = (subject, level, year) =>
+      `https://raw.githubusercontent.com/${GH_OWNER}/${GH_REPO}/${GH_BRANCH}/questions/${subject}/${level}/${year}.json`;
+
+    // ---------- Load Years (auto-detect files) ----------
+    async function loadYears() {
+      const subject = controls.subject.value.toLowerCase();
+      const level   = controls.level.value.toUpperCase();
+      const cacheKey = `years:${subject}:${level}`;
+
+      let years = lsGet(cacheKey);
+      if (!years) {
+        const api = ghDirAPI(subject, level);
+        const r = await fetch(api);
+        if (!r.ok) { controls.year.innerHTML = ""; throw new Error("GitHub API error loading years"); }
+        const list = await r.json();
+        years = list
+          .filter(it => it.type === "file" && /\.json$/i.test(it.name))
+          .map(it => it.name.replace(/\.json$/i, ""))
+          .sort((a,b) => b.localeCompare(a)); // newest first
+        lsSet(cacheKey, years);
+      }
+
+      controls.year.innerHTML = years.map(y => `<option>${y}</option>`).join("");
+      if (years.length === 0) {
+        out.innerHTML = `<div class="muted">No JSON files found for ${subject}/${level}.</div>`;
+        return;
+      }
+      await loadJSONAndPopulate(); // proceed to load first available year
+    }
+
+    // ---------- Load JSON for selected (subject/level/year) ----------
+    async function loadJSONAndPopulate() {
+      const subject = controls.subject.value.toLowerCase();
+      const level   = controls.level.value.toUpperCase();
+      const year    = controls.year.value;
+      const rawURL  = ghRawJSON(subject, level, year);
+      srcUrl.textContent = rawURL;
+
+      const cacheKey = `json:${subject}:${level}:${year}`;
+      let data = mem.get(cacheKey) || lsGet(cacheKey);
+      if (!data) {
+        const r = await fetch(rawURL, { cache: "no-store" });
+        if (!r.ok) { out.innerHTML = `<div class="muted">Failed to load ${rawURL}</div>`; return; }
+        data = await r.json();
+        mem.set(cacheKey, data); lsSet(cacheKey, data);
+      }
+
+      populateSelectorsFromJSON(data);
+      renderCurrent(data);
+    }
+
+    // ---------- Populate school/section/qno ----------
+    function populateSelectorsFromJSON(data) {
+      // Schools: keys under "questions"
+      const schools = Object.keys(data?.questions || {});
+      controls.school.innerHTML = schools.map(s => `<option value="${s}">${s.replace(/_/g," ")}</option>`).join("");
+
+      // Sections: from data.data.questionsPerSection keys (fallback to sections present in first school)
+      const qps = data?.data?.questionsPerSection || {};
+      let sections = Object.keys(qps);
+      if (sections.length === 0 && schools.length) {
+        sections = Object.keys(data.questions[schools[0]] || {});
+      }
+      controls.section.innerHTML = sections.map(sec => `<option value="${sec}">${sec}</option>`).join("");
+
+      // Q numbers: based on questionsPerSection[section] count, fallback by counting in school/section
+      refreshQnos(data);
+    }
+
+    function refreshQnos(data) {
+      const schoolKey = controls.school.value;
+      const section   = controls.section.value;
+      const qps = data?.data?.questionsPerSection || {};
+      let count = qps?.[section] ? Number(qps[section]) : 0;
+
+      const secObj = data?.questions?.[schoolKey]?.[section] || {};
+      if (!count) {
+        // try counting keys like q1,q2...
+        count = Object.keys(secObj).filter(k => /^q\d+$/i.test(k)).length;
+      }
+
+      if (!count) count = 1; // minimum fallback
+      const opts = [];
+      for (let i=1;i<=count;i++) opts.push(`<option value="${i}">${i}</option>`);
+      controls.qno.innerHTML = opts.join("");
+    }
+
+    // ---------- Render current selection ----------
+    function getQuestionObj(data) {
+      const schoolKey = controls.school.value;
+      const section   = controls.section.value;
+      const qnum      = Number(controls.qno.value || 1);
+      const secObj    = data?.questions?.[schoolKey]?.[section] || {};
+      return secObj[`q${qnum}`] || null;
+    }
+
+    function renderCurrent(data) {
+      const q = getQuestionObj(data);
+      if (!q) {
+        out.innerHTML = `<div class="muted">Question not found.</div>`;
+        currentAnswer = null; currentOptions = [];
+        return;
+      }
+
+      const sentence = q.sentence || "";
+      const img = q.image ? `<div class="imgwrap"><img alt="question image" src="${q.image}"></div>` : "";
+      const opts = [q.option1, q.option2, q.option3, q.option4].filter(Boolean);
+      currentOptions = opts;
+      currentAnswer = (q.correctoption ?? null) && opts[q.correctoption - 1] || null;
+
+      const optionsHTML = opts.map((t,i)=>`
+        <label class="opt" id="opt-${i}">
+          <input type="radio" name="choice" value="${i}" aria-label="Option ${i+1}">
+          <div><strong>(${i+1})</strong> ${t}</div>
+        </label>
+      `).join("");
+
+      out.innerHTML = `
+        <div class="muted">${controls.subject.value.toUpperCase()} • ${controls.level.value} • ${controls.year.value} • ${controls.school.options[controls.school.selectedIndex]?.text} • ${controls.section.value}</div>
+        <h2 class="qtitle">Question</h2>
+        <p>${sentence}</p>
+        ${img}
+        <h3 style="margin:14px 0 6px">Options</h3>
+        <div class="options">${optionsHTML}</div>
+        <div id="feedback" class="feedback"></div>
+        <div class="answer"><strong>Answer:</strong> <span id="ansText" class="muted">Hidden — press “Show Answer”</span></div>
+      `;
+
+      // bind change for radios (instant feedback; reveal only on submit)
+      document.querySelectorAll('input[name="choice"]').forEach(inp=>{
+        inp.addEventListener("change", ()=>checkSelected(false));
+      });
+    }
+
+    function clearOptionClasses() {
+      document.querySelectorAll(".opt").forEach(el => el.classList.remove("correct","incorrect"));
+      const fb = document.getElementById("feedback");
+      if (fb) { fb.classList.remove("ok","no"); fb.textContent = ""; }
+    }
+
+    function revealAnswerText() {
+      if (!currentAnswer) return false;
+      const ans = document.getElementById("ansText");
+      if (ans) {
+        ans.textContent = currentAnswer;
+        ans.classList.remove("muted");
+        return true;
+      }
+      return false;
+    }
+
+    function selectedIndex() {
+      const sel = document.querySelector('input[name="choice"]:checked');
+      return sel ? parseInt(sel.value,10) : -1;
+    }
+
+    function checkSelected(fromSubmit) {
+      clearOptionClasses();
+      const idx = selectedIndex();
+      const fb = document.getElementById("feedback");
+      if (idx < 0) {
+        if (fromSubmit && fb) { fb.textContent = "Please select an option."; fb.classList.add("no"); }
+        return false;
+      }
+      const pickText = (currentOptions[idx] || "");
+      const correct = norm(pickText) === norm(currentAnswer);
+      const pickedEl = document.getElementById(`opt-${idx}`);
+      if (correct) {
+        pickedEl?.classList.add("correct");
+        if (fb) { fb.textContent = "Correct! 🎉"; fb.classList.add("ok"); }
+        if (fromSubmit) revealAnswerText();
+      } else {
+        pickedEl?.classList.add("incorrect");
+        if (fb) { fb.textContent = "Not quite. Try again or press “Show Answer”.";
+          fb.classList.add("no"); }
+      }
+      return correct;
+    }
+
+    function showAnswer() {
+      if (!currentAnswer) {
+        const fb = document.getElementById("feedback");
+        if (fb) { fb.textContent = "No answer available for this item."; fb.classList.add("no"); }
+        return;
+      }
+      clearOptionClasses();
+      const idx = currentOptions.findIndex(t => norm(t) === norm(currentAnswer));
+      if (idx >= 0) {
+        const el = document.getElementById(`opt-${idx}`);
+        el?.classList.add("correct");
+        el?.querySelector('input[type="radio"]')?.click();
+      }
+      revealAnswerText();
+      const fb = document.getElementById("feedback");
+      if (fb) { fb.textContent = "Shown the correct answer."; fb.classList.add("ok"); }
+    }
+
+    function clampQ(n, min=1, max=Number(controls.qno.options[controls.qno.length-1]?.value || 25)) {
+      return Math.max(min, Math.min(max, n));
+    }
+
+    // ---------- Random (within same section & school) ----------
+    function randomSameSection(data) {
+      const schoolKey = controls.school.value;
+      const section = controls.section.value;
+      const secObj = data?.questions?.[schoolKey]?.[section] || {};
+      const count = Object.keys(secObj).filter(k => /^q\d+$/i.test(k)).length ||
+                    Number(data?.data?.questionsPerSection?.[section] || 25);
+      controls.qno.value = Math.floor(Math.random() * count) + 1;
+    }
+
+    // ---------- Wire up ----------
+    controls.subject.addEventListener("change", loadYears);
+    controls.level.addEventListener("change", loadYears);
+    controls.year.addEventListener("change", loadJSONAndPopulate);
+    controls.school.addEventListener("change", async () => {
+      const data = await ensureCurrentJSON();
+      refreshQnos(data); renderCurrent(data);
+    });
+    controls.section.addEventListener("change", async () => {
+      const data = await ensureCurrentJSON();
+      refreshQnos(data); renderCurrent(data);
+    });
+    controls.qno.addEventListener("change", async () => {
+      const data = await ensureCurrentJSON();
+      renderCurrent(data);
+    });
+
+    controls.prev.addEventListener("click", async () => {
+      const data = await ensureCurrentJSON();
+      const last = Number(controls.qno.options[controls.qno.length-1]?.value || 25);
+      const cur = clampQ(Number(controls.qno.value) - 1, 1, last);
+      controls.qno.value = cur; renderCurrent(data);
+    });
+
+    controls.next.addEventListener("click", async () => {
+      const data = await ensureCurrentJSON();
+      const last = Number(controls.qno.options[controls.qno.length-1]?.value || 25);
+      const cur = clampQ(Number(controls.qno.value) + 1, 1, last);
+      controls.qno.value = cur; renderCurrent(data);
+    });
+
+    controls.random.addEventListener("click", async () => {
+      const data = await ensureCurrentJSON();
+      randomSameSection(data); renderCurrent(data);
+    });
+
+    controls.submit.addEventListener("click", () => checkSelected(true));
+    controls.show.addEventListener("click", showAnswer);
+
+    async function ensureCurrentJSON() {
+      const subject = controls.subject.value.toLowerCase();
+      const level   = controls.level.value.toUpperCase();
+      const year    = controls.year.value;
+      const cacheKey = `json:${subject}:${level}:${year}`;
+      let data = mem.get(cacheKey) || lsGet(cacheKey);
+      if (!data) {
+        const rawURL = ghRawJSON(subject, level, year);
+        const r = await fetch(rawURL, { cache: "no-store" });
+        data = await r.json();
+        mem.set(cacheKey, data); lsSet(cacheKey, data);
+      }
+      return data;
+    }
+
+    // ---------- Boot ----------
+    (async function init(){
+      // Pre-select defaults
+      controls.subject.value = "english";
+      controls.level.value = "P6";
+      await loadYears();
+    })();
+  </script>
+</body>
+</html>
